@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لعبة الذاكرة المطورة</title>
+    <style>
+        * { box-sizing: border-box; font-family: sans-serif; }
+        body { background: #1e3c72; color: white; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .container { background: rgba(0,0,0,0.3); padding: 25px; border-radius: 15px; text-align: center; max-width: 500px; width: 100%; }
+        .hidden { display: none !important; }
+        input { padding: 10px; margin: 10px 0; width: 80%; border-radius: 5px; border: none; font-size: 16px; text-align: center; }
+        button { background: #4facfe; color: white; border: none; padding: 12px 25px; font-size: 16px; font-weight: bold; border-radius: 5px; cursor: pointer; margin-top: 15px; }
+        button:hover { background: #00f2fe; }
+        .status { display: flex; justify-content: space-between; background: rgba(0,0,0,0.2); padding: 10px; border-radius: 5px; margin-bottom: 15px; }
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; max-width: 360px; margin: 0 auto; }
+        .card { height: 80px; background: #2c3e50; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 35px; cursor: pointer; user-select: none; }
+        .card.flipped { background: #ecf0f1; }
+        .card.matched { visibility: hidden; pointer-events: none; }
+        .modal { background: rgba(0, 0, 0, 0.9); position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+        .modal-content { background: #22313f; padding: 30px; border-radius: 10px; width: 85%; max-width: 350px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- شاشة البداية -->
+    <div id="start-screen">
+        <h2>🎮 لعبة تطابق الرسومات</h2>
+        <input type="text" id="p1-input" placeholder="اسم اللاعب الأول"><br>
+        <input type="text" id="p2-input" placeholder="اسم اللاعب الثاني"><br>
+        <button onclick="startGame()">ابدأ اللعب الآن</button>
+    </div>
+
+    <!-- شاشة اللعبة -->
+    <div id="game-screen" class="hidden">
+        <div class="status">
+            <div>الجولة: <span id="round-txt">1</span> / 3</div>
+            <div id="score-txt"></div>
+        </div>
+        <div style="margin-bottom: 15px; font-size: 18px; color: #00f2fe;" id="turn-txt"></div>
+        <div class="grid" id="grid"></div>
+    </div>
+</div>
+
+<!-- شاشة النتيجة المتنقلة -->
+<div id="modal" class="modal hidden">
+    <div class="modal-content">
+        <h3 id="modal-title"></h3>
+        <p id="modal-body"></p>
+        <button id="modal-btn" onclick="modalAction()"></button>
+    </div>
+</div>
+
+<script>
+    const cardIcons = ['🦊', '🦊', '🦁', '🦁', '🐸', '🐸', '🐼', '🐼', '🐵', '🐵', '🐙', '🐙', '🦄', '🦄', '🐝', '🐝'];
+    let p1 = { name: '', score: 0 };
+    let p2 = { name: '', score: 0 };
+    let round = 1;
+    let currentPlayer = 'p1';
+    let chosenCards = [];
+    let isBoardLocked = false;
+    let pairsFound = 0;
+
+    function startGame() {
+        let n1 = document.getElementById('p1-input').value.trim();
+        let n2 = document.getElementById('p2-input').value.trim();
+        
+        p1.name = n1 ? n1 : "اللاعب 1";
+        p2.name = n2 ? n2 : "اللاعب 2";
+        p1.score = 0;
+        p2.score = 0;
+        round = 1;
+
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-screen').classList.remove('hidden');
+        setupRound();
+    }
+
+    function setupRound() {
+        pairsFound = 0;
+        chosenCards = [];
+        isBoardLocked = true; 
+        currentPlayer = (round % 2 !== 0) ? 'p1' : 'p2';
+
+        document.getElementById('round-txt').innerText = round;
+        document.getElementById('turn-txt').innerText = "👀 احفظوا أماكن الرسومات بسرعة...";
+        document.getElementById('score-txt').innerText = `${p1.name}: ${p1.score} | ${p2.name}: ${p2.score}`;
+
+        let shuffled = [...cardIcons].sort(() => Math.random() - 0.5);
+        let grid = document.getElementById('grid');
+        grid.innerHTML = '';
+
+        shuffled.forEach((icon, index) => {
+            let card = document.createElement('div');
+            card.classList.add('card', 'flipped'); 
+            card.innerText = icon;
+            card.dataset.icon = icon;
+            card.dataset.id = index;
+            card.addEventListener('click', onCardClick);
+            grid.appendChild(card);
+        });
+
+        // تم التعديل هنا إلى 2000 مللي ثانية (2 ثانية فقط) لتختفي الرسومات أسرع
+        setTimeout(() => {
+            let cards = document.querySelectorAll('.card');
+            cards.forEach(c => {
+                c.classList.remove('flipped');
+                c.innerText = '';
+            });
+            isBoardLocked = false;
+            updateTurnText();
+        }, 2000);
+    }
+
+    function updateTurnText() {
+        let activeName = (currentPlayer === 'p1') ? p1.name : p2.name;
+        document.getElementById('turn-txt').innerText = `👉 دور اللاعب: ${activeName}`;
+        document.getElementById('score-txt').innerText = `${p1.name}: ${p1.score} | ${p2.name}: ${p2.score}`;
+    }
+
+    function onCardClick() {
+        if (isBoardLocked) return;
+        if (this.classList.contains('flipped') || this.classList.contains('matched')) return;
+
+        this.classList.add('flipped');
+        this.innerText = this.dataset.icon;
+        chosenCards.push(this);
+
+        if (chosenCards.length === 2) {
+            checkTwoCards();
+        }
+    }
+
+    function checkTwoCards() {
+        isBoardLocked = true;
+        let card1 = chosenCards[0];
+        let card2 = chosenCards[1];
+
+        if (card1.dataset.icon === card2.dataset.icon) {
+            if (currentPlayer === 'p1') p1.score++; else p2.score++;
+            pairsFound++;
+
+            setTimeout(() => {
+                card1.classList.add('matched');
+                card2.classList.add('matched');
+                chosenCards = [];
+                isBoardLocked = false;
+                updateTurnText();
+
+                if (pairsFound === cardIcons.length / 2) {
+                    endOfRound();
+                }
+            }, 600);
+        } else {
+            setTimeout(() => {
+                card1.classList.remove('flipped');
+                card2.classList.remove('flipped');
+                card1.innerText = '';
+                card2.innerText = '';
+                chosenCards = [];
+                currentPlayer = (currentPlayer === 'p1') ? 'p2' : 'p1';
+                isBoardLocked = false;
+                updateTurnText();
+            }, 1000);
+        }
+    }
+
+    function endOfRound() {
+        let modal = document.getElementById('modal');
+        let title = document.getElementById('modal-title');
+        let body = document.getElementById('modal-body');
+        let btn = document.getElementById('modal-btn');
+
+        let roundWinner = "";
+        if (p1.score > p2.score) roundWinner = p1.name;
+        else if (p2.score > p1.score) roundWinner = p2.name;
+
+        let wTxt = roundWinner ? `🏆 المتصدر الحالي: ${roundWinner}` : "🤝 تعادل في هذه الجولة!";
+
+        if (round < 3) {
+            title.innerText = `🎉 انتهت الجولة ${round}!`;
+            body.innerHTML = `${wTxt}<br><br>📊 النقاط الحالية:<br>${p1.name}: ${p1.score}<br>${p2.name}: ${p2.score}`;
+            btn.innerText = "الجولة التالية ➡️";
+        } else {
+            title.innerText = "🏁 نهاية المباراة (3 جولات)!";
+            let finalWinner = "";
+            if (p1.score > p2.score) finalWinner = `👑 الفائز النهائي هو البطل: ${p1.name} 👑`;
+            else if (p2.score > p1.score) finalWinner = `👑 الفائز النهائي هو البطل: ${p2.name} 👑`;
+            else finalWinner = "😲 مباراة أسطورية! تعادل نهائي!";
+            
+            body.innerHTML = `<b>${finalWinner}</b><br><br>📊 النتيجة النهائية:<br>${p1.name}: ${p1.score} نقطة<br>${p2.name}: ${p2.score} نقطة`;
+            btn.innerText = "Play Again 🔄";
+        }
+        modal.classList.remove('hidden');
+    }
+
+    function modalAction() {
+        document.getElementById('modal').classList.add('hidden');
+        if (round < 3) {
+            round++;
+            setupRound();
+        } else {
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+            document.getElementById('p1-input').value = '';
+            document.getElementById('p2-input').value = '';
+        }
+    }
+</script>
+
+</body>
+</html>
